@@ -25,6 +25,8 @@ th, td {
   vertical-align: top;
 }
 th { background: #eee; }
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
 img { max-width: 100%; }
 code {
   font-family: monospace;

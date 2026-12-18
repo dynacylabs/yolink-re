@@ -8,7 +8,7 @@ Repository: [github.com/dynacylabs/yolink-re](https://github.com/dynacylabs/yoli
 
 ## Abstract
 
-YoLink is a consumer LoRa sensor/hub platform sold by YoSmart Inc. (FCC grantee code `2ATM7`) with no first-party local-control option for most of its product lifetime. This paper documents an independent reverse-engineering effort to determine whether the hardware could be operated without the vendor's cloud, and reports what that effort found along the way: hardware identification across four hub hardware generations and five sensor products (via FCC filing photography and physical teardown), firmware recovered from ARM Cortex-M0+ (STM32L0), Xtensa (ESP32), and AArch64 (Rockchip) targets, the LoRa and HTTP application-layer protocol as implemented by the newest hub generation's embedded ChirpStack-based control plane, and empirical network tests against physical hub hardware.
+YoLink is a consumer LoRa sensor/hub platform sold by YoSmart Inc. (FCC grantee code `2ATM7`) with no first-party local-control option for most of its product lifetime. This paper documents an independent reverse-engineering effort to determine whether the hardware could be operated without the vendor's cloud, and reports what that effort found along the way: hardware identification across four hub hardware generations and five sensor products (via FCC filing photography and physical teardown); native-code firmware analysis of ARM Cortex-M0+ (STM32L0) sensors and Xtensa (ESP32) hubs, and manual de-minification of the AArch64 (Rockchip) hub's Node.js application layer rather than native disassembly; the LoRa and HTTP application-layer protocol as implemented by the newest hub generation's embedded ChirpStack-based control plane, and empirical network tests against physical hub hardware.
 
 Firmware analysis recovered a from-scratch AES/MD5 cryptographic implementation on the sensor side (Section 7.2), the newest hub generation's entire custom Node.js application logic via manual de-minification (Section 6.2), and a per-device-type LoRa/HTTP command protocol spanning 29 and 26 device-type handlers respectively (Section 8). Several security-relevant findings are reported and ranked by severity in Section 10, the most significant being a credential/authentication chain that, if its network reachability is confirmed, would permit unauthenticated code execution on the hub. Disclosure status for these findings is addressed once, in Section 11.2.
 
@@ -22,7 +22,7 @@ YoLink is a consumer LoRa (Long Range radio) sensor ecosystem consisting of batt
 
 This project set out to determine the feasibility of operating the YoLink hub and sensor hardware without a dependency on YoSmart's cloud servers. Over the course of the work, the scope expanded to a general reverse-engineering effort covering:
 
-- Hardware identification and chip-level teardown of four hub hardware revisions and five sensor products;
+- Hardware identification and chip-level teardown of four hub hardware generations (five hardware revisions across them, Table 4.1) and five sensor products;
 - Extraction and static analysis of firmware across three processor architectures (ARM Cortex-M0+, Xtensa, and AArch64);
 - Recovery of the LoRa and HTTP application-layer protocol used between sensors, hubs, and the cloud, including the lineup's IR-blaster device type (`InfraredRemoter`, Section 8.1);
 - Recovery of the newest hub generation's internal application architecture, including its embedded LoRaWAN network server;
@@ -30,7 +30,7 @@ This project set out to determine the feasibility of operating the YoLink hub an
 
 ### 1.2 Document Organization
 
-Section 2 describes the methodology used throughout the project. Section 3 presents the system architecture, with a figure. Section 4 documents hardware identification findings. Sections 5–7 present firmware analysis results for each of the three hardware/processor platforms encountered, with figures for the ESP32 boot flow and the P1606 routing logic. Section 8 catalogs the recovered application-layer protocol as an opcode-presence matrix, with full per-device tables in Appendix B. Section 9 presents the full test procedures and results of empirical network-behavior testing. Section 10 ranks security-relevant findings by severity. Sections 11–13 discuss implications, disclosure, limitations, and conclusions. Appendices provide an FCC ID mapping, full device-command tables, a repository/tooling map, hardware debug-pinout reference tables, a reproducibility table of analyzed artifacts with checksums, and references.
+Section 2 describes the methodology used throughout the project. Section 3 presents the system architecture, with a figure. Section 4 documents hardware identification findings. Sections 5–7 present firmware analysis results for each of the three hardware/processor platforms encountered, with figures for the ESP32 boot flow and the P1606 routing logic. Section 8 catalogs the recovered application-layer protocol as an opcode-presence matrix, with full per-device tables in Appendix B. Section 9 presents the full test procedures and results of empirical network-behavior testing. Section 10 ranks security-relevant findings by severity. Sections 11–13 discuss implications, disclosure, limitations, and conclusions. Appendices provide an FCC ID mapping, full device-command tables, a repository/tooling map, hardware debug-pinout reference tables, references, and a reproducibility table of analyzed artifacts with checksums (in that order, matching Appendices A–F).
 
 ---
 
@@ -50,7 +50,7 @@ Physical units were purchased and disassembled to expose debug interfaces (UART,
 
 Firmware extraction methods varied by platform:
 
-- **ESP32-based hubs (P1603/P1604):** flash dumped directly over the exposed UART debug header using standard ESP32 flashing tools; both factory-state and intercepted OTA-update images were captured.
+- **ESP32-based hubs:** flash dumped directly over the exposed UART debug header using standard ESP32 flashing tools; both factory-state and intercepted OTA-update images were captured for P1603. No firmware image was obtained for P1604 (purchased primarily for teardown photography) or P1605 (Section 12); P1605 uses an unrelated MediaTek SoC and was not pursued for firmware extraction in this project.
 - **STM32L0-based sensors:** flash and, where present, data-EEPROM regions dumped over SWD.
 - **Rockchip-based hub (P1606):** two methods were evaluated. A Maskrom-mode read via `rkdeveloptool rl` completed without protocol errors but was found, on cross-comparison, to return silently corrupted data beyond the first several megabytes of the eMMC (an empty FAT32 volume where a populated one was expected, and a single repeating byte value across the entire ~27.8 GB root partition). The verified-correct method instead booted the SoC into a live Linux userspace from an SD card and read the eMMC block device directly through the kernel's own driver, streaming the image off-device over a network `dd`/`ssh` pipeline. A bulk read completing cleanly at the protocol level was, in this case, not sufficient evidence of data integrity; cross-validation against a second, independent acquisition path was necessary before the dump could be treated as ground truth. See Appendix F for the resulting artifact's checksum.
 
@@ -94,7 +94,7 @@ The platform follows a three-tier architecture (Figure 1):
 
 ### 3.2 Device Taxonomy
 
-Four hub hardware generations and five sensor hardware designs were identified and analyzed, summarized in Section 4. The ESP32-based hubs (P1603, P1604) were found to run architecturally identical firmware (differing in enclosure, Ethernet presence, and in P1604's case a WROVER module with PSRAM for audio). The newest hub generation (P1606, Rockchip-based) represents a substantial architectural departure: a Linux-based device whose application logic runs as a Node.js process built on an embedded ChirpStack LoRaWAN network server (Section 6).
+Four hub hardware generations and five sensor hardware designs were identified and analyzed, summarized in Section 4. A P1603 firmware image was dumped and analyzed in depth (Sections 5, 12); no P1604 firmware image was obtained (Appendix F lists no P1604 artifact), so P1604 is presumed, based on hardware similarity (Section 4.1) and the shared ESP32/LLCC68 platform, to run firmware architecturally close to P1603's - not confirmed by a direct firmware comparison. The two differ in enclosure, Ethernet presence, and, in P1604's case, a WROVER module with PSRAM for audio. The newest hub generation (P1606, Rockchip-based) represents a substantial architectural departure: a Linux-based device whose application logic runs as a Node.js process built on an embedded ChirpStack LoRaWAN network server (Section 6).
 
 The sensor lineup is architecturally uniform with one confirmed exception and one open question: every sensor whose radio chip was positively identified via FCC teardown photography, except YS8003, uses the YL09 system-in-package (a YoLink-branded module combining an STM32L0 microcontroller die with an integrated SX1276-family LoRa radio); YS8003 instead uses the same STM32L0 core as a discrete MCU paired with a separate SX1276 radio module. P7805's radio chip was not visually confirmed in either source (Section 4.2) and is treated as unidentified rather than assumed to be a YL09.
 
@@ -103,6 +103,8 @@ The sensor lineup is architecturally uniform with one confirmed exception and on
 ## 4. Hardware Analysis
 
 ### 4.1 Hub Hardware
+
+**Table 4.1 - Hub hardware summary (five revisions across four generations).**
 
 | Product | Nickname | SoC / Platform | Radio | Notes |
 |---|---|---|---|---|
@@ -114,7 +116,11 @@ The sensor lineup is architecturally uniform with one confirmed exception and on
 
 All hub hardware exposes a 1.27 mm-pitch debug header carrying UART RX/TX, VCC, and GND at minimum (full pinouts: Appendix D). External peripheral chips identified via FCC teardown photography and datasheet cross-reference include an external SPI flash (GigaDevice GD25Q32/GD25VQ32 family on P1603; GD25Q64E plus PSRAM64H on P1604) and HanRun HR913550A Ethernet magnetics on the Ethernet-capable P1603. One small QFN package on P1603, the audio amplifier on P1604, and the LoRa radio chip on P1605's daughter card could not be identified; all three were confirmed to be out of focus in the FCC filings' own source photography at every rasterization resolution attempted, rather than a limitation of the analysis process.
 
+P0603, a daughter board present across all hub products and suspected to be a commercial-off-the-shelf component, could not be further identified and has no FCC filing of its own.
+
 ### 4.2 Sensor Hardware
+
+**Table 4.2 - Sensor hardware summary.**
 
 | Product | Description | Radio Platform | FCC ID |
 |---|---|---|---|
@@ -123,8 +129,6 @@ All hub hardware exposes a 1.27 mm-pitch debug header carrying UART RX/TX, VCC, 
 | YS7804 | Outdoor motion sensor (PIR, weatherproof, two-board) | YL09 SiP | `2ATM77805` |
 | YS8003 | Temperature/humidity sensor (on-device LCD) | Discrete STM32L073RBT6 + separate SX1276 module | `2ATM78003` |
 | P7805 | PIR motion sensor (round PCB, two-board) | Unidentified (no visible YL09 marking) | Not located (Section 12) |
-
-P0603, a daughter board present across all hub products and suspected to be a commercial-off-the-shelf component, could not be further identified and has no FCC filing of its own.
 
 ### 4.3 Chip Identification Summary
 
@@ -194,12 +198,12 @@ Devices using a "locally administered" LoRaWAN NetID range are handled entirely 
 Several authentication and credential schemes were recovered in full:
 
 - **Local MQTT broker credentials.** The hub's own embedded MQTT broker (`aedes`, bound to port 18080 with no explicit host restriction specified in the code) is gated by a static, hardcoded username/password table for four internal client identities, present identically in every hub running this firmware build. A second, independent hardcoded credential pair for one of these identities was found in a separate module, and a third hardcoded credential pair gates an internal JWT issuer that further analysis confirmed to be unreachable dead code in this build.
-- **Local HTTP API (LCSubnet) authentication.** The local HTTP API implements a standard-looking OAuth2/JWT flow, but every credential value in it - client secret, access-token signing key, refresh-token signing key - reduces to `MD5(subnetId:familyId[:loraNetId])`. Both `subnetId` and `familyId` are visible in ordinary cloud API responses, meaning a valid local-API access token can be computed for a given hub without ever contacting that hub. Whether `subnetId`/`familyId` are exposed to any authenticated cloud user or only to the hub's own owner was not independently tested against the live cloud API in this project.
+- **Local HTTP API (LCSubnet) authentication.** "LCSubnet" ("local control subnet") is the firmware's own internal name for this API, found verbatim in its module and route names (e.g. the `/lcsubnet/dpf/...` HTTP path, Section 6.7). The local HTTP API implements a standard-looking OAuth2/JWT flow, but every credential value in it - client secret, access-token signing key, refresh-token signing key - reduces to `MD5(subnetId:familyId[:loraNetId])`. Both `subnetId` and `familyId` are visible in ordinary cloud API responses, meaning a valid local-API access token can be computed for a given hub without ever contacting that hub. Whether `subnetId`/`familyId` are exposed to any authenticated cloud user or only to the hub's own owner was not independently tested against the live cloud API in this project.
 - **Cloud registration signing key.** The hub's own cloud-registration flow signs a JWT over its hardware identifier (itself an MD5 hash of the CPU serial number and eMMC CID, not a secure-element-backed value) using a key computed as `MD5("ys.YoSmart.appId/d88b4c1606000000")` - a fixed value rather than a per-device negotiated secret.
 
 ### 6.5 Firmware Update Mechanism
 
-The hub's remote update mechanism, reachable via the same command channel gated by the credentials in Section 6.4, downloads an operator-specified URL to local storage, optionally verifies an MD5 checksum (verification can be bypassed entirely by supplying the literal string `"ignore"` as the checksum parameter), and then installs the result by invoking `dpkg -i` on any bundled Debian packages and executing any bundled shell scripts directly. No cryptographic signature verification of the update payload is performed at any stage.
+The firmware update command is one of roughly 25 administrative RPC commands (alongside reboot, WiFi configuration, and a raw shell-command passthrough) registered in the hub's internal command dispatcher. That dispatcher is reachable via either of the two MQTT connections described in Section 6.4 - the embedded local broker (gated by the hardcoded credentials of Finding 2) or the outbound connection to the vendor's cloud broker (gated by a per-gateway password derived from `gwConfig`, not hardcoded) - meaning either channel, if reachable by an unauthorized party, can reach the update command. The update mechanism itself downloads an operator-specified URL to local storage, optionally verifies an MD5 checksum (verification can be bypassed entirely by supplying the literal string `"ignore"` as the checksum parameter), and then installs the result by invoking `dpkg -i` on any bundled Debian packages and executing any bundled shell scripts directly. No cryptographic signature verification of the update payload is performed at any stage.
 
 ### 6.6 Legacy Hub Bridging
 
@@ -295,7 +299,7 @@ Several real firmware defects were identified only through full, line-by-line tr
 
 ### 8.2 HTTP API Layer
 
-A parallel HTTP-based API surface, used by the hub's local and cloud-facing `APIHandler` framework, was cataloged across 26 device-type handler classes (two of which, `Home` and `Hub`, are account/gateway-level endpoints rather than end-device types in the usual sense). Every class extends a common `APIHandler` base and is registered by a type-key string in a master registry; the boilerplate (`fetchState`/`common` wrapping a device-token check plus cached-state fetch, then stripping `location`) is nearly identical across most of them. The full catalog, with methods and per-handler notes, is in Appendix B.
+A parallel HTTP-based API surface, used by the hub's local and cloud-facing `APIHandler` framework, was cataloged across 26 device-type handler classes (two of which, `Home` and `Hub`, are account/gateway-level endpoints rather than end-device types in the usual sense). Every class extends a common `APIHandler` base and is registered by a type-key string in a master registry; the boilerplate (`fetchState`/`common` wrapping a device-token check plus cached-state fetch, then stripping `location`) is nearly identical across most of them. The full catalog, with methods and per-handler notes, is in Appendix B. This catalog uses its own naming convention (e.g. `Switch`, `Lock`, `LockV2`) that does not map one-to-one onto Table 8.1's LoRa-layer names (e.g. `SwitchRegister`, `P7616Register`); no correspondence between the two catalogs' entries by physical device type was established in this research (Appendix B.2).
 
 Cross-handler analysis found: `WaterMeterController` and `MultiWaterMeterController` are byte-for-byte identical modules, matching `SwitchRegister`/`OutletRegister`'s near-identical command tables at the LoRa layer; `Finger` and `GarageDoor`'s `toggle` methods both send a hardcoded `state: "open"` command regardless of caller-supplied parameters; cache-freshness windows vary by sensor type (16 hours default, 3 hours for `THSensor`), consistent with how frequently that sensor class is expected to report; and tracing every handler's message-dispatch call site surfaced and allowed correction of a parameter-order bug in the shared base class's own dispatch method (all 26 call sites were already correct; only the base implementation was wrong).
 
@@ -331,7 +335,7 @@ A written test plan was executed in a fixed order against physical hub hardware,
 | Test 4: Indiscriminate LoRa-to-cloud relay | **Confirmed** | Hub 2, paired to an account unrelated to the sensor, received and relayed the sensor's LoRa traffic over MQTT while Hub 1 (the sensor's own paired hub) was powered off |
 | Tests 5-7: Custom `gwConfig` (no activation / with activation / cloud-bridge) | **Performed; outcome not separately recorded** | As with Test 3, the retained test log does not carry an explicit pass/fail marker for these three tests; the narrative project record describes them as informing "what passed, and what it unlocks" without a preserved log-level confirmation. This is the main evidentiary gap in the empirical record (Section 11.1) |
 
-A separate, untested theory - whether the hub's initial network/credential provisioning could be performed over Bluetooth Low Energy, by analogy to a precedent set by another consumer IoT device's onboarding flow - remains open (Section 12).
+A separate, untested theory - whether the hub's initial network/credential provisioning could be performed over Bluetooth Low Energy, by analogy to the BLE-based onboarding flow used by the Emporia Vue energy monitor - remains open (Section 12).
 
 ---
 
@@ -341,7 +345,7 @@ Findings are ranked by estimated severity, with a verification-status column dis
 
 | # | Finding | Device | Severity | Verification |
 |---|---|---|---|---|
-| 1 | **Unsigned firmware update mechanism.** The remote update command downloads an operator-specified URL, optionally checks an MD5 checksum that can be bypassed entirely by supplying the literal string `"ignore"` as the checksum parameter, then installs the result via `dpkg -i`/`bash` with no signature verification at any stage. | P1606 | **High** (Critical if the command channel in Finding 3 is reachable by an unauthorized party) | Static-only |
+| 1 | **Unsigned firmware update mechanism.** The remote update command downloads an operator-specified URL, optionally checks an MD5 checksum that can be bypassed entirely by supplying the literal string `"ignore"` as the checksum parameter, then installs the result via `dpkg -i`/`bash` with no signature verification at any stage. | P1606 | **High** (Critical if reachable by an unauthorized party - see "The chain" below) | Static-only |
 | 2 | **Hardcoded local MQTT broker credentials.** A static, identical-across-devices username/password table (found in three separate locations in the firmware) gates the hub's embedded MQTT broker. | P1606 | **High** (Critical if the broker is LAN-reachable) | Static-only; network reachability (localhost-only vs. LAN) not verified against physical hardware |
 | 3 | **Computable local-API authentication tokens.** Every credential in the local HTTP API's OAuth2/JWT scheme is an MD5 hash of two identifiers (`subnetId`, `familyId`) visible in ordinary cloud API responses, allowing a valid token to be minted offline without contacting the target hub. | P1606 | **High** | Static-only; whether these identifiers are exposed to any cloud-authenticated party or only the hub's owner was not independently tested |
 | 4 | **Computable cloud-registration signing key.** The signing key authenticating a hub's cloud-registration request is `MD5("ys.YoSmart.appId/d88b4c1606000000")` - a fixed, publicly-derivable value rather than a per-device secret. | P1606 | Medium | Static-only |
@@ -351,7 +355,7 @@ Findings are ranked by estimated severity, with a verification-status column dis
 | 8 | **Weak PIN handling in the lock device class.** PIN codes are transmitted in the outbound LoRa command payload as plaintext strings with no additional application-layer encryption beyond whatever the LoRa MAC layer itself provides, and PIN readback is only partially masked. | P1606 application layer | Low-Medium | Static-only |
 | 9 | **Firmware-level logic defects.** See Table 8.2. | Various | Low | Static-only |
 
-**The chain.** Findings 1-3 compose into a single attack path: an attacker who can reach the local HTTP API computes a valid access token offline (Finding 3), uses it (or the hardcoded credentials of Finding 2, if the broker is independently reachable) to reach the hub's command channel, and issues the firmware-update command with the checksum check bypassed (Finding 1) - arbitrary code execution as whatever user runs the hub's Node.js process. Every step in this chain is established from static analysis; the single open variable determining real-world severity is whether the local MQTT broker and/or local HTTP API are reachable from the LAN rather than localhost-only, which was not verified against physical hardware (Section 12).
+**The chain.** Two findings compose into a single attack path into the administrative command dispatcher described in Section 6.5: an attacker who can reach the local embedded MQTT broker authenticates with the hardcoded credentials of Finding 2, then issues the firmware-update command with its checksum check bypassed (Finding 1) - arbitrary code execution as whatever user runs the hub's Node.js process. Finding 3 (computable local-API tokens) is a related but separate concern: it grants unauthenticated access to the local HTTP/LCSubnet API specifically, which was not established in this research to also reach the administrative command dispatcher - so it is not treated here as an alternate step in this specific chain, only as its own independent finding. Every step in the Finding 1 + 2 chain is established from static analysis; the single open variable determining real-world severity is whether the local MQTT broker is reachable from the LAN rather than localhost-only, which was not verified against physical hardware (Section 12).
 
 ---
 
@@ -373,6 +377,7 @@ More physical hardware units were examined over the course of this project than 
 
 ## 12. Limitations and Open Items
 
+- **No P1605 or P1604 firmware analysis.** P1605 and P1604 are both counted among the four hub hardware generations (Table 4.1) but contribute nothing to the firmware findings in Sections 5–7: no firmware image was obtained for either. P1605 (MediaTek MT7628NN, architecturally unrelated to the ESP32/Rockchip hubs covered here) has had teardown photography only, with no debug-header analysis or flash extraction attempted; P1604 was purchased primarily for teardown comparison against P1603 and its firmware is presumed, not confirmed, to match (Section 3.2).
 - **P1606 FCC identification.** No FCC ID has been located for the P1606/`YS1606` hub despite an exhaustive search of the `2ATM7` grantee listing, direct ID guessing, and third-party FCC mirror sites. It is possible this device is certified under a modular/LTE certification rather than a standalone device ID, consistent with its advertised cellular capability.
 - **P7805 FCC identification and radio-chip identity.** No FCC ID has been located for the P7805 motion sensor, and its radio chip was never visually confirmed as a YL09 or otherwise (Section 3.2); an initial numeric-similarity FCC-ID guess was checked and found to correspond to a different, unrelated product.
 - **Three unidentified hub components.** A QFN package on the P1603 board, the audio amplifier on P1604, and the LoRa radio chip on P1605's separate daughter card remain unidentified; this was confirmed to be a limitation of the available FCC source photography rather than the analysis method.
@@ -396,6 +401,8 @@ This paper has presented a technical account of the YoLink LoRa ecosystem across
 
 ## Appendix A: FCC ID to Device Mapping
 
+**Table A.1 - FCC ID to device mapping.**
+
 | FCC ID | Vendor Listing | Repository Device(s) |
 |---|---|---|
 | `2ATM71603M` | YoLink Hub | P1603 (V1.0, V2.4) |
@@ -410,6 +417,8 @@ This paper has presented a technical account of the YoLink LoRa ecosystem across
 ## Appendix B: Full Device Command Tables
 
 ### B.1 LoRa-Layer Device Command Catalog (29 device types)
+
+**Table B.1 - Full LoRa-layer device command catalog.**
 
 | Device Type | Pattern | Commands (opcode → method) | Notes |
 |---|---|---|---|
@@ -444,6 +453,8 @@ This paper has presented a technical account of the YoLink LoRa ecosystem across
 | Dimmer | DataPacket | 129→StatusChange, 130→powerReport, 131→Report, 40→Alert, 4→factoryReset, 11→setInitState, 22→getVersion, 23→getState, 26→setState, 29→setDelay, 34→getSchedules, 35→setSchedules, 36→setTimeZone, 39→setDeviceAttributes, 41→setAlarm | |
 
 ### B.2 HTTP API Handler Catalog (26 device types)
+
+**Table B.2 - Full HTTP API handler catalog.** No declared 1:1 correspondence exists between this catalog and Table B.1 (naming conventions differ, e.g. `SwitchRegister` vs. `Switch`, and several LoRa-layer entries such as the P500x valve/leak registers have no obvious HTTP-API counterpart at all); matching a given physical device's entries across both layers was not attempted in this research and should not be assumed from similar names alone.
 
 | Type Key | `nsDeviceType` | Methods | Notes |
 |---|---|---|---|
@@ -488,7 +499,7 @@ This paper has presented a technical account of the YoLink LoRa ecosystem across
 
 ## Appendix D: Hardware Debug Reference
 
-**ESP32 hub debug header (P1603 / P1604), 1.27mm pitch:**
+**Table D.1 - ESP32 hub debug header (P1603 / P1604), 1.27mm pitch.**
 
 | Pin | Shape | Normal Signal | Bootloader Signal |
 |---|---|---|---|
@@ -501,7 +512,7 @@ This paper has presented a technical account of the YoLink LoRa ecosystem across
 
 P1605 (MediaTek MT7628NN) is architecturally unrelated to these two hubs and has not had its own debug header analyzed; this pinout does not apply to it.
 
-**Sensor debug header (P0706 board family), 5-pin:**
+**Table D.2 - Sensor debug header (P0706 board family), 5-pin.**
 
 | Pin | Shape | Signal |
 |---|---|---|
@@ -513,7 +524,7 @@ P1605 (MediaTek MT7628NN) is architecturally unrelated to these two hubs and has
 
 These boards cannot be powered through the SWD debug probe itself (e.g. an ST-Link) and require an external power source while debugging.
 
-**YL09 SiP, SPI pins to the integrated radio:**
+**Table D.3 - YL09 SiP, SPI pins to the integrated radio.**
 
 | Port | Bit | Signal |
 |---|---|---|
@@ -523,7 +534,7 @@ These boards cannot be powered through the SWD debug probe itself (e.g. an ST-Li
 | GPIOB | 0x1000 | NSS |
 | GPIOB | 0x0800 | DIO0 |
 
-**YS7704 door sensor, GPIO assignments:**
+**Table D.4 - YS7704 door sensor, GPIO assignments.**
 
 | Port | Pin | Signal |
 |---|---|---|
@@ -532,7 +543,7 @@ These boards cannot be powered through the SWD debug probe itself (e.g. an ST-Li
 | GPIOC | 0x0100 | Green LED (active low) |
 | GPIOC | 0x0080 | Button |
 
-**P1606 ("Hub 4") debug/USB harness connector:**
+**Table D.5 - P1606 ("Hub 4") debug/USB harness connector.**
 
 | Pin Label | Numbered Pin |
 |---|---|
@@ -568,7 +579,9 @@ No broader literature review of prior consumer-IoT or LoRaWAN reverse-engineerin
 
 ## Appendix F: Analyzed Artifacts (Reproducibility)
 
-Every firmware image referenced by section above, with its exact size and SHA-256 checksum as committed to the repository. Recomputing these against a fresh checkout is the fastest way to confirm a given analysis claim is being checked against the same bytes this paper describes.
+Every firmware image referenced by section above, with its exact size and SHA-256 checksum as committed to the repository. Recomputing these against a fresh checkout is the fastest way to confirm a given analysis claim is being checked against the same bytes this paper describes, **with one explicit exception**: the P1606 eMMC dump below was sanitized (live WiFi/MQTT credentials replaced) before publication, so its checksum verifies only that the *published, redacted* file is unmodified - it cannot be used to independently re-derive or spot-check the credential-dependent findings in Section 6.4/Section 10 (notably Finding 2), since the original unsanitized bytes are not published. No artifact is listed for P1604 or P1605 because none was captured (Section 12).
+
+**Table F.1 - Analyzed firmware artifacts.**
 
 | Artifact | Repository Path | Size (bytes) | SHA-256 |
 |---|---|---|---|
