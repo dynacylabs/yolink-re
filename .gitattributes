@@ -1,1 +1,13 @@
 *.xz filter=lfs diff=lfs merge=lfs -text
+
+# Mark binary artifact types explicitly so git/GitHub never tries to
+# diff them as text (firmware dumps, exported Ghidra projects, teardown
+# photos, FCC filing exhibits, ROM images).
+*.bin -text -diff
+*.gzf -text -diff
+*.elf -text -diff
+*.pdf -text -diff
+*.jpg -text -diff
+*.jpeg -text -diff
+*.png -text -diff
+*.gz -text -diff
