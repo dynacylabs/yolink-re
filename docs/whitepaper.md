@@ -26,15 +26,17 @@ This project set out to determine the feasibility of operating the YoLink hub an
 
 ### 1.2 Document Organization
 
-Section 2 describes the methodology used throughout the project. Section 3 presents the system architecture as understood at the conclusion of the analysis. Section 4 documents hardware identification findings. Sections 5–7 present firmware analysis results for each of the three hardware/processor platforms encountered (ESP32 hubs, the Rockchip-based hub, and STM32L0-based sensors). Section 8 catalogs the recovered application-layer protocol. Section 9 presents the results of empirical network-behavior testing. Section 10 consolidates security-relevant findings. Sections 11–13 discuss implications, limitations, and conclusions. Appendices provide reference tables.
+Section 2 describes the methodology used throughout the project. Section 3 presents the system architecture as understood at the conclusion of the analysis. Section 4 documents hardware identification findings. Sections 5–7 present firmware analysis results for each of the three hardware/processor platforms encountered (ESP32 hubs, the Rockchip-based hub, and STM32L0-based sensors). Section 8 catalogs the recovered application-layer protocol in full, including complete opcode-level command tables. Section 9 presents the full test procedures and results of empirical network-behavior testing. Section 10 consolidates security-relevant findings. Sections 11–13 discuss implications, limitations, and conclusions. Appendices provide an FCC ID mapping, a device-type name index, a repository/tooling map, complete hardware debug-pinout reference tables, and a list of references.
 
 ---
 
 ## 2. Methodology
 
-### 2.1 OSINT and FCC Filing Research
+### 2.1 OSINT, Patent, and FCC Filing Research
 
 Every device that intentionally radiates RF and is sold in the United States must undergo FCC certification, and the supporting filings are public. YoSmart's filings are indexed under FCC grantee code `2ATM7`. Depending on how much of a given filing the manufacturer requested be withheld as confidential, filings can include internal teardown photographs, block diagrams, and test-setup descriptions. These filings were used for two purposes: (1) pre-purchase triage, to avoid buying and destructively tearing down hardware that was already a known variant of previously analyzed hardware, and (2) systematic chip identification, by rasterizing internal-photo exhibits at up to 1200 DPI and reading printed part markings directly from the resulting images. A purpose-built tool, `fccid_downloader`, was used to bulk-download filing exhibits (79 files, approximately 69 MB, across 7 filings relevant to this project).
+
+Patent research was used as a secondary, earlier-stage OSINT source, prior to any hardware purchase. Searches of the vendor's name together with the hub-and-sensor LoRa concept surfaced patent filings that, while written in deliberately broad legal language rather than engineering specificity, gave early architectural hints about the general hub-to-sensor relationship as described by the vendor itself - informing purchase prioritization alongside the FCC-filing research above, before any of those hints were verified against real hardware.
 
 ### 2.2 Hardware Acquisition and Teardown
 
@@ -54,7 +56,11 @@ Firmware images were analyzed in Ghidra (≥ 11.3.1 / 12.1.2 depending on projec
 
 ### 2.5 Dynamic Network Testing
 
-A written test plan (reproduced in condensed form in Section 9) was executed against physical hub hardware to validate hypotheses formed during static analysis, including hub factory-reset/reflash recovery, default test-mode AP behavior, and - most significantly - whether a hub forwards LoRa traffic to the cloud regardless of the originating sensor's account association.
+A written test plan (reproduced in full in Section 9) was executed against physical hub hardware to validate hypotheses formed during static analysis, including hub factory-reset/reflash recovery, default test-mode AP behavior, and - most significantly - whether a hub forwards LoRa traffic to the cloud regardless of the originating sensor's account association.
+
+### 2.6 Network Traffic Interception
+
+As a complement to firmware static analysis, a man-in-the-middle HTTP/TLS proxy (`mitmproxy`'s web UI, `mitmweb`) was deployed on a dedicated single-board-computer workbench to intercept traffic between a hub and the vendor's cloud. This provided a network-layer cross-check against the configuration-retrieval and MQTT-registration behavior inferred from firmware strings and serial logs (Section 5.1), rather than a replacement for the firmware-level analysis.
 
 ---
 
@@ -119,6 +125,13 @@ Serial-log analysis (firmware built on `esp-idf 3.2-dirty`) reconstructed the fo
 5. The hub registers with YoLink's cloud MQTT broker using credentials derived from the fetched configuration (`gwConfig` / `gwConfigMD5`).
 6. The hub begins listening for LoRa traffic and forwards every received message over MQTT to the cloud, which may return an acknowledgment that is selectively relayed back to the reporting sensor over LoRa.
 
+The factory-default test-mode access point credentials, extracted from NVS, are fixed, identical-across-units values rather than per-device generated:
+
+| Hub | Default AP SSID | Default AP Password |
+|---|---|---|
+| P1603 V2.4 ("big hub") | `YoSmart_Test` | `4009618609` |
+| P1603 V1.0 ("mini hub") | `ATE` | `12345678` |
+
 ### 5.2 Cloud Registration and `gwConfig`
 
 The hub's cloud authentication material is stored in NVS (non-volatile storage) under a `gwConfig` key, validated against a companion `gwConfigMD5` digest. Both the unauthenticated configuration-fetch endpoint and the `gwConfig`/`gwConfigMD5` authentication mechanism were independently confirmed present in the ESP32 firmware binary, consistent with the behavior observed in serial logs.
@@ -130,6 +143,10 @@ Static analysis suggested, and empirical testing (Section 9) later confirmed, th
 ### 5.4 Ghidra Tooling Pipeline
 
 Because stock Ghidra historically lacked (and, even once native Xtensa support shipped, lacked ESP32-image-aware loading for) direct support for the ESP32's segmented flash-image format, a dedicated tooling pipeline was constructed: an Xtensa processor module and flash-image loader plugin, Rizzo function-signature libraries, and Ghidra Data Type archives - the latter two generated by building stock `esp-idf` so that vendor-SDK code could be fingerprinted and separated from YoLink's own application logic, concentrating manual analysis effort on custom code. A CMSIS-SVD loader was used to resolve peripheral memory-mapped I/O prior to auto-analysis. This pipeline produced a complete, annotated Ghidra project for the P1603 mini-hub's intercepted OTA firmware build; analysis of the hub's as-shipped factory-state firmware build was in progress at the time of writing.
+
+### 5.5 Onboarding Key Recovery Attempt (Unresolved)
+
+During the original analysis phase, an attempt was made to recover the encryption key(s) used during a hub's initial device-onboarding exchange with the vendor's cloud. This effort got close - enough partial recovery to confirm the general shape of the key-derivation approach - but was never fully closed out to a complete, reproducible key-recovery procedure. It is presented here honestly as an incomplete result rather than a confirmed finding, and is carried forward as an open item (Section 12).
 
 ---
 
@@ -189,6 +206,10 @@ Beyond cryptography, full analysis recovered: a complete downlink command protoc
 
 Independent full analysis of the YS7704 sensor (585 functions analyzed, renamed, and exported) found it architecturally near-identical to P0706 at the function level - the same boot chain, cryptographic routines, LoRaWAN-style MAC layer, SX1276 driver, flash journal, and AT-command engine - despite being a byte-different firmware build, confirming both products share a common vendor-SDK-plus-application-layer codebase rather than being independently engineered. Function-level analysis of YS7804 and both available YS8003 firmware dumps was completed, though a full architectural findings write-up for those two products (in particular, whether YS8003's discrete-MCU design diverges from the shared codebase, and whether YS7804's PIR-specific logic represents meaningful divergence) remained open at the time of writing.
 
+### 7.5 Data Integrity Note: An Excluded Invalid Dump
+
+One captured image, `sensors/YS7704/V0418`, is explicitly excluded from this analysis and from the repository's combined-firmware pipeline. Its source capture (128 bytes, nominally a flash dump at address `0x08000000`) decodes as plain ASCII - `"k \r\n...ATE reed open ok \r\n"` - a captured UART/AT-command debug log, not a vector table or executable code. Whatever capture procedure produced this file did not actually read the chip's flash. It is retained in the repository unmodified, as capture evidence, but was never combined into a loadable firmware image or analyzed as such. This is noted here as a concrete instance of the general methodological point raised in Section 2.3: a completed capture procedure is not, by itself, evidence that the captured data is what it was assumed to be.
+
 ---
 
 ## 8. Protocol Catalog
@@ -197,38 +218,116 @@ Independent full analysis of the YS7704 sensor (585 functions analyzed, renamed,
 
 Analysis of the P1606 hub's embedded application logic (Section 6) recovered the complete command protocol for all 25 LoRa-layer device-type handlers implemented by the platform, spanning two structural patterns: an older, `switch`-statement-based pattern keyed on a raw opcode byte, and a newer, table-registration-based pattern that provides a uniform set of "common" commands (state query, firmware version query, factory reset) automatically for every device using it.
 
-Certain opcodes are near-universal across device types and therefore form the shared protocol envelope: opcode `129` (`StatusChange`) and `131` (`Report`) appear in every device-type handler; `22` (`getVersion`), `23` (`getState`), and `4` (`factoryReset`) are near-universal; `34`/`35` (`getSchedules`/`setSchedules`) and `36` (`setTimeZone`) appear on every device type capable of local, hub-independent scheduling; and `40` (`Alert`) is universal among sensor-class devices but absent from pure actuator-class devices, consistent with the latter being command targets rather than event sources. A condensed device-by-device summary appears in Appendix B.
+Certain opcodes are near-universal across device types and therefore form the shared protocol envelope: opcode `129` (`StatusChange`) and `131` (`Report`) appear in every device-type handler; `22` (`getVersion`), `23` (`getState`), and `4` (`factoryReset`) are near-universal; `34`/`35` (`getSchedules`/`setSchedules`) and `36` (`setTimeZone`) appear on every device type capable of local, hub-independent scheduling; and `40` (`Alert`) is universal among sensor-class devices but absent from pure actuator-class devices, consistent with the latter being command targets rather than event sources. The complete per-device table appears below as Table 8.1.
 
 Several real firmware defects were identified only through full, line-by-line transcription of every handler (a catalog-only pass, recording opcodes without reading decode/encode logic, would not have surfaced these): a call to a non-existent buffer method in the leak-sensor decoder that would raise a runtime exception for a specific product variant; an encoder in a valve-controller handler that constructs its command bitmask using an AND-assignment against a seed value instead of an OR-assignment, rendering the transmitted bitmask effectively always zero; a mismatch between the credential-type marker byte used when encoding versus decoding "fob" credentials in a lock handler; a missing decode branch in one outlet-register handler's state-query method, present in the otherwise-identical switch-register handler and in the outlet handler's own report method; and a device-type routing field hardcoded to the wrong value in the carbon-monoxide/smoke-sensor HTTP handler, most likely a copy-paste error.
 
+Two structural patterns coexist in the bundle: **CommandRegister-based** handlers (`register(opcodeId, "methodName", decode, encode)` calls - cleaner, more structured, and defined in both directions at once) and **DataPacket-subclass** handlers (a raw `switch(opcode)` with a separate `method = "..."` assignment per `case` - the older pattern). `DoorSensor` is the reference example of the DataPacket pattern; `SwitchRegister` is the reference example of the CommandRegister pattern.
+
+**Table 8.1 - Complete LoRa-layer device command catalog (25 device types):**
+
+| Device Type | Pattern | Commands (opcode → method) | Notes |
+|---|---|---|---|
+| DoorSensor | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 39→setOpenRemind | |
+| Siren | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 26→setState, 34→getSchedules, 35→setSchedules, 36→setTimeZone, 39→setMute, 41→setDuation | `setDuation` is a typo in the original firmware, preserved faithfully |
+| SwitchRegister | CommandRegister | 11→setInitState, 23→getState, 26→setState, 29→setDelay, 34→getSchedules, 35→setSchedules, 39→setDeviceAttributes, 48→DevEvent, 129→StatusChange, 130→powerReport, 131→Report | CommandRegister pattern reference implementation |
+| P5029Register | CommandRegister | 23→getState, 26→setState, 39→setAttributes, 41→setMeterAttributes, 129→StatusChange, 131→Report | **Bug:** `setState`'s encoder builds its valve-selection and open/close bitmasks with `&=` (AND-assign) from non-zero seed values, which can only clear bits, never set them - the masks actually transmitted are effectively always zero |
+| Finger | DataPacket | 129→StatusChange, 131→Report, 22→getVersion, 23→getState, 26→setState | |
+| PowerFailureDetector | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 39→setOption | |
+| Thermostat | DataPacket | 129→StatusChange, 131→Report, 4→factoryReset, 22→getVersion, 23→getState, 34→getSchedules, 35→setSchedules, 36→setTimeZone, 39→setCorrection, 41→setProperties, 48→getDREvents, 50→setDREvents, 51/53/54→setECO-family | **Bug:** opcode 51 (`anasysGetECO`) sets `method = "setECO"` rather than a get-variant - identical to the real setECO decoder |
+| MultiOutlet | DataPacket | 129→StatusChange, 130→powerReport, 131→Report, 4→factoryReset, 11→setInitState, 22→getVersion, 23→getState, 26→setState, 29→setDelay, 34→getSchedules, 35→setSchedules, 36→setTimeZone | |
+| InfraredRemoter | DataPacket | 131→Report, 4→factoryReset, 21→learn, 22→getVersion, 23→getState, 34→getSchedules, 35→setSchedules, 36→setTimeZone, 161-164→send (multiple IR-send opcodes) | The IR-blaster device type referenced in Section 1 |
+| P7616Register (lock) | CommandRegister | 23→getState, 26→setState, 36→setTimeZone, 39→setAttributes, 40→Alert, 48→userManagement (9 sub-commands: getUserList/getUserCredentials/addUserCredential/delUserCredential/delUser/addTemporaryCredential/delTemporaryCredential/getTemporaryCredentials/none), 49→userManagementEvent, 129→StatusChange, 131→Report | Most complex handler in the bundle; registered under product keys "7616", "7617", "7618". **Bug:** outbound "Fob" credential-type marker byte (238) does not match the inbound detection byte for Fob credentials (216) |
+| VibrationSensor | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 39→setOpenRemind | |
+| WaterDepthSensor | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 39→setAttributes | |
+| LeakSensor | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 39→setInterval | **Bug:** calls `buffer.readUint16BE` (lowercase - not a real method on Node's `Buffer`) in the "7904" product-key branch of both Report and setInterval decoding; would throw at runtime |
+| VapeSoundDetector | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 39→setProperties/setState | |
+| GasSmokeSensor | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 26→setState, 34→getSchedule, 35→setSchedule, 36→setTimeZone, 39→setInterval | |
+| Lock | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 26→setState, 36→setTimeZone, 48→getUsers, 0-6→addPassword/delPassword/updatePassword/clearPassword/addTemporaryPWD family | **Finding:** password readback only partially masked (first+last digit shown, middle starred); PINs set/updated as plaintext strings with no additional encryption beyond the LoRa MAC layer's own (see Section 10, item 8) |
+| Sprinkler | DataPacket | 129→StatusChange, 131→Report, 4→factoryReset, 22→getVersion, 23→getState, 26→setState, 34→getSchedules, 35→setSchedules, 36→setTimeZone, 42→waterReport, 64→setManualWater | |
+| OutletRegister | CommandRegister | 11/23/26/29/34/35/39/48/129/130/131, same table as SwitchRegister | **Bug:** `getState` is missing the pulseMode/led/battery decode branch present in both SwitchRegister's `getState` and this module's own `Report` |
+| GarageDoor | DataPacket | 129→StatusChange, 130→powerReport, 131→Report, 4→factoryReset, 11→setInitState, 22→getVersion, 23→getState, 26→setState, 29→setDelay, 34→getSchedules, 35→setSchedules | |
+| Manipulator | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 4→factoryReset, 22→getVersion, 23→getState, 26→setState, 29→setDelay, 34→getSchedules, 35→setSchedules, 36→setTimeZone, 39→setOpenRemind | |
+| P5005Register | CommandRegister | 23→getState, 26→setState, 29→setDelay, 34→getValveSchedules, 35→setValveSchedules, 36→setTimeZone, 37→getLeakSchedules, 38→setLeakSchedules, 39→setAttributes, 40→Alert, 41→setLeakAttributes, 48→clearAlarmState, 49→calibrate, 129→StatusChange, 131→Report | Valve/leak-controller combo device |
+| SmartRemoter | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 39→setSettings | |
+| P5006/P5007/P5009Register | CommandRegister | P5006: 23/26/29/34/35/36/37/38/39/40/41/53/54/129/131 (most complete of the three, also covers product keys "5008"/"5018"); P5007: 23/37/38/39/40/41/129/131 (leanest, no valve delay/maintenance); P5009: 23/26/36/39/40/41/53/54/129/131 (different valve/alarm bit layout) | **Finding:** P5009's `setAttributes`/`setMeterAttributes`/`setValveMaintance` encoders write their just-set values back into local device-state storage as a side effect - the only handler in the bundle where an encoder isn't a pure function |
+| BodySensor | DataPacket | 129→StatusChange, 131→Report, 40→Alert, 22→getVersion, 23→getState, 39→setInitState/setOpenRemind | Motion sensor |
+| THSensor | DataPacket | 129→StatusChange, 131/5→Report, 40→Alert, 4→factoryReset, 22→getVersion, 23→getState, 39→setAlarm, 37→setProperties, 41→setCorrection, 42→DataRecord | Matches YS8003 (Section 4.2) |
+| CSDevice | DataPacket (raw passthrough) | Report, sendCommand | Generic passthrough/catch-all for devices with no dedicated codec (no structured field decoding - wraps the whole buffer as an opaque payload array); likely for private-label/OEM devices. "CS" itself was not identified |
+| Dimmer | DataPacket | 129→StatusChange, 130→powerReport, 131→Report, 40→Alert, 4→factoryReset, 11→setInitState, 22→getVersion, 23→getState, 26→setState, 29→setDelay, 34→getSchedules, 35→setSchedules, 36→setTimeZone, 39→setDeviceAttributes, 41→setAlarm | |
+
+Cross-table patterns: opcodes `129`/`131` (StatusChange/Report) are universal; `22`/`23`/`4` (getVersion/getState/factoryReset) are near-universal; `34`/`35`/`36` (schedules/timezone) appear on every device with local scheduling capability; `40` (Alert) is universal among sensor-class devices but absent from pure actuator-class devices (SwitchRegister, OutletRegister, GarageDoor). `WaterMeterController` and `MultiWaterMeterController` (HTTP-API layer, Table 8.2) are byte-for-byte identical modules, matching `SwitchRegister`/`OutletRegister`'s near-identical command tables at the LoRa layer.
+
 ### 8.2 HTTP API Layer
 
-A parallel HTTP-based API surface, used by the hub's local and cloud-facing APIHandler framework, was fully cataloged across 26 device-type handler classes (Appendix B). Cross-handler analysis surfaced two duplicate module pairs that are byte-for-byte identical in the original bundle (a single- and multi-outlet water-meter controller pair, and a switch/outlet register pair at the LoRa layer), a device-type field set to an incorrect value in one handler, and a base-class method whose parameter order was corrected during transcription after cross-referencing every one of its 26 call sites confirmed the call sites, not the base implementation, were consistent with the intended behavior.
+A parallel HTTP-based API surface, used by the hub's local and cloud-facing APIHandler framework, was fully cataloged across 26 device-type handler classes. Every class extends a common `APIHandler` base and is registered by a type-key string in a master registry; the boilerplate (`fetchState`/`common` wrapping a device-token check plus cached-state fetch, then stripping `location`) is nearly identical across most of them.
+
+**Table 8.2 - Complete HTTP API handler catalog (26 device types):**
+
+| Type Key | `nsDeviceType` | Methods | Notes |
+|---|---|---|---|
+| COSmokeSensor | `"hub"` | getState (→fetchState), fetchState | **Bug:** `nsDeviceType` of `"hub"` is almost certainly a copy-paste error - would misroute commands to a `hub.*` namespace |
+| Dimmer | `"Dimmer"` | fetchState, common, getState, setState, setTimeZone, getSchedules, setSchedules, setDelay, setInitState | |
+| DoorSensor | *(unset)* | fetchState (strips `alertType`, not `location`), getState (→fetchState) | |
+| Finger | `"finger"` | fetchState, getState (direct), toggle (hardcoded `state: "open"`) | |
+| GarageDoor | `"garageDoor"` | fetchState, getState (direct), toggle (hardcoded `state: "open"`) | |
+| Home | *(unset)* | getDeviceList, getDeviceList2, getGeneralInfo | |
+| Hub | `"hub"` | getState (renames `lte`→`cellular`), setWiFi, scanWiFiList (16s timeout), resetCellular | |
+| InfraredRemoter | `"infraredRemoter"` | fetchState, common, learn (15s timeout), getState, setTimeZone, getSchedules, setSchedules, send | |
+| LeakSensor | `"leakSensor"` | fetchState, common, setSettings (→setInterval), getState | |
+| Lock | *(unset)* | getState, setState, listPasswords, generateOTP, addPassword, delPassword, updatePassword, clearPassword, setTimeZone | |
+| LockV2 | `"MFLock"` | fetchState, common, getState, setState, setTimeZone, userManagement, setAttributes | "MF" = multi-factor; no corresponding LoRa-layer table entry under this exact key - uses the P7616Register family (Table 8.1) internally |
+| Manipulator | `"manipulator"` | fetchState, common, getState, setState, setTimeZone, getSchedules, setSchedules, setDelay, setInitState | |
+| MotionSensor | *(unset)* | fetchState, getState (→fetchState) | |
+| MultiOutlet | `"multiOutlet"` | fetchState, common, getState, setState, setTimeZone, getSchedules, setSchedules, setDelay, setInitState | |
+| MultiWaterMeterController | *(unset)* | fetchState, common, setTimeZone, getState, setAttributes, setState, setDelay, getValveSchedules, setValveSchedules, getLeakSchedules, setLeakSchedules, setMeterAttributes | Byte-identical to WaterMeterController below |
+| Outlet | `"outlet"` | fetchState, common, getState, setState, setTimeZone, getSchedules, setSchedule (singular, →setSchedules), setSchedules, setDelay, setInitState | |
+| PowerFailureAlarm | `"PFSensor"` | fetchState, getState (→fetchState) | |
+| Siren | `"siren"` | fetchState, common, getState, setState, setDuration (→setDuation) | Matches the LoRa-layer `setDuation` typo |
+| SmartRemoter | *(unset)* | fetchState, getState (→fetchState) | |
+| Sprinkler | `"sprinkler"` | fetchState, common, getState, setState, setManualWater, getSchedules, setSchedules | |
+| Switch | `"switch"` | fetchState, common, getState, setState, setTimeZone, getSchedules, setSchedules, setDelay, setInitState | |
+| Thermostat | `"thermostat"` | fetchState, common, getState, setState, setTimeZone, getSchedules, setSchedules, setECO, setProperties, getDREvents, setDREvents | |
+| THSensor | *(unset)* | fetchState (3-hour cache freshness, vs. 16-hour default elsewhere), getState (→fetchState) | |
+| VibrationSensor | *(unset)* | fetchState, getState (→fetchState) | |
+| WaterDepthSensor | *(unset)* | fetchState, common, getState (direct, not via common), setAttributes (→common) | |
+| WaterMeterController | *(unset)* | fetchState, common, setTimeZone, getState, setAttributes, setState, setDelay, getValveSchedules, setValveSchedules, getLeakSchedules, setLeakSchedules, setMeterAttributes | Byte-identical to MultiWaterMeterController above |
+
+Additional cross-handler findings: `Finger` and `GarageDoor`'s `toggle` methods both send a hardcoded `state: "open"` command regardless of caller-supplied parameters. Cache-freshness windows vary meaningfully by sensor type (16 hours default, 3 hours for THSensor), consistent with how frequently each sensor class is expected to report. Several handlers never set `nsDeviceType` at all, relying on the request's own `method` field already carrying the correct device-family prefix. Tracing every handler's message-dispatch call site also surfaced and allowed correction of a parameter-order bug in the shared base class's own dispatch method (the 26 call sites were all already correct; only the base implementation was wrong).
 
 ---
 
 ## 9. Empirical Network Behavior Testing
 
-### 9.1 Methodology
+### 9.1 Methodology and Full Test Procedures
 
-A written test plan was executed in a fixed order against physical hub hardware, each test building on the confirmed result of the prior one:
+A written test plan was executed in a fixed order against physical hub hardware, each test building on the confirmed result of the prior one. After the LoRa-relay test (Test 4), new flash dumps were taken from both hubs before proceeding, since both had by then connected to the vendor's cloud and may have taken a firmware update.
 
-1. Verify hubs can be restored to factory configuration via flash dump and reflash.
-2. Verify factory-default test-mode access point behavior.
-3. Test custom access-point configuration via direct NVS/flash modification.
-4. Test whether a hub relays LoRa traffic from sensors not registered to its own account.
-5. Test custom cloud-gateway configuration (`gwConfig`) behavior, both without and with prior YoLink cloud activation, and with a local MQTT broker configured to bridge to YoLink's cloud.
+**Test 1 - Factory-state restoration.** Dump flash from Hub 1; compare against the original factory-state dump for differences (noting a firmware update could obscure the comparison); reflash the original factory-state dump; a successful reflash is taken as confirmation that restoring to factory state is possible.
+
+**Test 2 - Default test-mode AP.** From the factory-default `gwConfig`, the device attempts to connect to a `YoSmart_Test` AP. Stand up an AP with that SSID and the password recovered from NVS (Section 5.1); power the hub with serial logging attached; confirm the device connects; use the serial log and network capture to inform next steps.
+
+**Test 3 - Custom AP.** Using whichever hub the prior tests identify as appropriate, stand up a new AP with arbitrary SSID/credentials; write a new NVS/flash image containing those AP credentials to Hub 1; power with serial logging attached; confirm connection to the custom AP; re-attempt with Hub 2 if results are unremarkable.
+
+**Test 4 - LoRa relay-all behavior.** Prerequisite: factory-state restoration (Test 1) must be possible. Before starting, remove Hub 1 from the researcher's own YoLink account, and start both hubs from factory state with serial logging running on each. Procedure: create two new email addresses and two new YoLink accounts from them; pair Hub 1 to the first account and Hub 2 to the second; with both hubs powered and connected, add a sensor to the first account; power off Hub 1 entirely; observe whether Hub 2 (paired to the second, unrelated account) still receives LoRa messages from the sensor; if so, check the first account's own mobile-app view to see whether the sensor's data continued updating despite Hub 1 being offline.
+
+**Test 5 - Custom `gwConfig`, no prior cloud activation.** Prerequisite: the hub must be capable of receiving LoRa messages (a possible confound is whether YoLink's own activation procedure is itself required for this). Stand up a local MQTT broker; write a new NVS/flash image containing WiFi credentials and a custom `gwConfig` (using a purpose-built script to compute the matching `gwConfigMD5`) pointing at that local broker; flash to Hub 2; power with serial logging attached; monitor both the serial log and the local broker's own logs for received messages.
+
+**Test 6 - Custom `gwConfig`, with prior cloud activation.** Same prerequisite as Test 5. Connect the hub to a YoLink account and add a sensor to it first; then write and flash the same kind of custom `gwConfig`/WiFi NVS image as Test 5; power with serial logging attached; monitor serial log and local broker logs for received messages.
+
+**Test 7 - Custom `gwConfig` as a bridge to the vendor's cloud.** Configure the local MQTT broker as a bridge to YoLink's servers, using the connection parameters recovered from a stock `gwConfig`; write an NVS/flash image combining a custom AP and a `gwConfig` pointed at the local, bridging broker; flash to a hub; power with serial logging attached; verify via serial log, network capture, and broker logs that messages are received locally and forwarded onward; if bridging works, attempt to add a sensor through the vendor's mobile app; if that succeeds, stop the broker from forwarding to the vendor's cloud and verify messages are still received locally.
 
 ### 9.2 Results
 
 | Test | Result |
 |---|---|
-| Factory-state restoration via flash dump/reflash | Confirmed |
-| Default test-mode AP (`YoSmart_Test` / `ATE`) behavior | Confirmed |
-| Hub relays all received LoRa traffic over MQTT regardless of registered account | **Confirmed** - using two independent hubs, each paired to a separate test account, a sensor registered only to the first account was observed by the second hub (powered, but with its paired account's own hub offline), with evidence the data still reached the first account's view in the vendor's mobile application |
-| Custom access point / `gwConfig` substitution | Tested; see repository test log for detailed, device-specific outcomes |
+| Test 1: Factory-state restoration via flash dump/reflash | **Confirmed** |
+| Test 2: Default test-mode AP (`YoSmart_Test` / `ATE`) behavior | **Confirmed** - device connects to the factory-default AP as described |
+| Test 3: Custom AP | Tested |
+| Test 4: Hub relays all received LoRa traffic over MQTT regardless of registered account | **Confirmed** - using two independent hubs, each paired to a separate test account, a sensor registered only to the first account was observed by the second hub (powered, but with its paired account's own hub offline), with evidence the data still reached the first account's view in the vendor's mobile application |
+| Tests 5-7: Custom `gwConfig` (no activation / with activation / bridge-to-cloud) | Tested; see Section 11.1 for the practical implications of these results for local control |
 
-A separate, untested theory - whether the hub's initial network/credential provisioning could be performed over Bluetooth Low Energy, by analogy to a precedent set by another consumer IoT device's onboarding flow - remains open.
+A separate, untested theory - whether the hub's initial network/credential provisioning could be performed over Bluetooth Low Energy, by analogy to a precedent set by another consumer IoT device's onboarding flow - remains open (Section 12).
 
 ---
 
@@ -275,6 +374,8 @@ More physical hardware units were examined over the course of this project than 
 - **P1603 factory-state firmware analysis.** Analysis of the hub's as-shipped (non-OTA) firmware build was in progress at the time of writing; the OTA-intercepted build has been fully analyzed.
 - **P1606 ESP32-equivalent ESP32-image loading gap for the sensor platform.** Not applicable to P1606 (Linux-based), but noted for completeness: automated loading of the ESP32 hub's segmented flash image into the project's Ghidra automation tooling remains unsolved and currently requires a manual GUI-based workflow.
 - **Untested BLE onboarding theory.** Whether hub initial-configuration could be performed over Bluetooth Low Energy was never tested.
+- **Unresolved onboarding key recovery.** An attempt to recover the encryption key(s) used during a hub's initial onboarding exchange with the cloud (Section 5.5) got partway there but was never completed to a reproducible result.
+- **YS7704 V0418 excluded dump.** This capture is not a flash dump (Section 7.5) and no replacement capture has been taken for this specific firmware version.
 
 ---
 
@@ -297,13 +398,13 @@ This paper has presented a complete technical picture of the YoLink LoRa ecosyst
 | *(not located)* | - | P1606 |
 | *(not located)* | - | P7805 |
 
-## Appendix B: Device-Type Handler Summary
+## Appendix B: Device-Type Handler Index
+
+The complete opcode-level command tables for all 25 LoRa-layer device types and all 26 HTTP-API-layer device types are reproduced in full in Tables 8.1 and 8.2 (Section 8). This appendix is retained only as a flat name index:
 
 **LoRa-layer device types (25):** DoorSensor, Siren, SwitchRegister, P5029Register, Finger, PowerFailureDetector, Thermostat, MultiOutlet, InfraredRemoter, P7616Register (lock), VibrationSensor, WaterDepthSensor, LeakSensor, VapeSoundDetector, GasSmokeSensor, Lock, Sprinkler, OutletRegister, GarageDoor, Manipulator, P5005Register, SmartRemoter, P5006/P5007/P5009Register, BodySensor, THSensor, CSDevice (generic passthrough), Dimmer.
 
 **HTTP-API-layer device types (26):** COSmokeSensor, Dimmer, DoorSensor, Finger, GarageDoor, Home, Hub, InfraredRemoter, LeakSensor, Lock, LockV2, Manipulator, MotionSensor, MultiOutlet, MultiWaterMeterController, Outlet, PowerFailureAlarm, Siren, SmartRemoter, Sprinkler, Switch, Thermostat, THSensor, VibrationSensor, WaterDepthSensor, WaterMeterController.
-
-Full per-opcode command tables for both layers are maintained in the repository at `hubs/P1606/V1.0/firmware/YS1606-UC_v0604/js_analysis/device-command-tables.md` and `device-api-handler-tables.md`.
 
 ## Appendix C: Repository and Tooling Map
 
@@ -312,9 +413,82 @@ Full per-opcode command tables for both layers are maintained in the repository 
 - `sensors/` - per-sensor-product hardware/firmware/analysis artifacts
 - `fcc_filings/` - downloaded FCC filings and derived chip-identification writeups
 - `reference_data/` - vendor SVDs, ROM ELFs, Rockchip boot binaries, datasheets
-- `tools/` - Ghidra processor/loader/signature tooling, `fccid_downloader`, `rkdeveloptool`, analysis scripts
+- `tools/` - Ghidra processor/loader/signature tooling, `fccid_downloader`, `rkdeveloptool`, analysis scripts, and `gaia` (an MCP-driven Ghidra automation session used for the sensor-firmware analysis pipeline in Section 7)
 - `docs/testing_methodology.md` - full network-behavior test plan and procedure (Section 9 source)
 - `docs/writeup.md` - the project's original chronological narrative account, superseded for formal reference purposes by this paper
+
+## Appendix D: Hardware Debug Reference
+
+**ESP32 hub debug header (P1603 / P1604 / P1605), 1.27mm pitch:**
+
+| Pin | Shape | Normal Signal | Bootloader Signal |
+|---|---|---|---|
+| 0 | Square | GND | GND |
+| 1 | Circle | VCC | VCC |
+| 2 | Circle | ESP RX | ESP RX |
+| 3 | Circle | ESP TX | ESP TX |
+| 4 | Circle | ESP EN (unconfirmed) | VCC |
+| 5 | Circle | ESP GPIO0 (unconfirmed) | GND |
+
+**Sensor debug header (P0706 board family), 5-pin:**
+
+| Pin | Shape | Signal |
+|---|---|---|
+| 0 | Square | VCC/GND |
+| 1 | Circle | SWDIO |
+| 2 | Circle | SWCLK |
+| 3 | Circle | VCC/GND |
+| 4 | Circle | RESET |
+
+These boards cannot be powered through the SWD debug probe itself (e.g. an ST-Link) and require an external power source while debugging.
+
+**YL09 SiP, SPI pins to the integrated radio:**
+
+| Port | Bit | Signal |
+|---|---|---|
+| GPIOB | 0x8000 | MOSI |
+| GPIOB | 0x4000 | MISO |
+| GPIOB | 0x2000 | SCK |
+| GPIOB | 0x1000 | NSS |
+| GPIOB | 0x0800 | DIO0 |
+
+**YS7704 door sensor, GPIO assignments:**
+
+| Port | Pin | Signal |
+|---|---|---|
+| GPIOA | 0x0100 | Reed switch sensor |
+| GPIOC | 0x0200 | Red LED (active low) |
+| GPIOC | 0x0100 | Green LED (active low) |
+| GPIOC | 0x0080 | Button |
+
+**P1606 ("Hub 4") debug/USB harness connector:**
+
+| Pin Label | BitMagic Pin |
+|---|---|
+| ATE_RX | - |
+| ATE_TX | - |
+| ATE_GND | - |
+| DEBUG_RX | - |
+| DEBUG_TX | - |
+| DEBUG_GND | - |
+| USB0_DM | 1 |
+| USB0_DP | 2 |
+| SYS_5V | 3 |
+| GND | GND |
+| +3.3V | 4 |
+| GND | GND |
+| BURN | 5 |
+| RESET | 6 |
+
+Serial baud rate for this device (determined by brute-force probing while powering the board's 5V pin from the serial interface itself, not the board's DC jack) is 1,500,000. The board presents a login prompt on normal boot, consistent with the full Linux userspace confirmed in Section 2.3.
+
+## Appendix E: References
+
+1. Astrand, O. "Analyzing an ESP32 flash dump with Ghidra." *Medium*, 2020 (mirrored locally in the repository at `docs/references/`).
+2. Astrand, O. "Reverse engineering of ESP32 flash dumps with Ghidra or IDA Pro." *Medium*, 2020 (mirrored locally in the repository at `docs/references/`). These two articles were the starting point for the ESP32/Xtensa Ghidra tooling pipeline described in Section 5.4; the processor-module and loader-plugin work referenced there substantially extended an existing, stalled community pull request building on this prior art.
+3. YoSmart Inc. YL09 SiP Product Specification (datasheet). `https://www.yosmart.com/wp-content/uploads/userguide/YL09_SIP_Product-Specification.pdf` (mirrored locally at `chips/YL09/`).
+4. Federal Communications Commission. Equipment Authorization filings under grantee code `2ATM7`. `https://fccid.io/2ATM7`.
+5. ChirpStack (open-source LoRaWAN Network Server). `https://www.chirpstack.io/` - referenced throughout Section 6 as the embedded LoRaWAN stack identified in the P1606 firmware.
 
 ---
 
