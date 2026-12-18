@@ -7,4 +7,4 @@
 - [scripts/](scripts) - standalone analysis scripts (partition dumping, NVS/gwConfig manipulation, etc.)
 
 ## Large submodules
-`esp-idf/esp-idf_elfs`, `esp-idf/esp-idf_gdt`, and `esp-idf/esp-idf_rizzo` are multi-GB repositories (compiled esp-idf trees/artifacts). They are registered as submodules but **not** cloned by default - only run `git submodule update --init` on these specific paths if you actually need them.
+`esp-idf/esp-idf_elfs`, `esp-idf/esp-idf_gdt`, and `esp-idf/esp-idf_rizzo` are multi-GB repositories (compiled esp-idf trees/artifacts, ~15GB combined). A plain `git submodule update --init` (no path arguments) pulls them along with everything else - see the top-level [README.md](../README.md#cloning) for a command that initializes every other submodule while skipping these three. Only initialize these specific paths if you actually need them.
