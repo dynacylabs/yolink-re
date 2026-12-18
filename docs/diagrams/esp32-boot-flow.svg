@@ -1,0 +1,89 @@
+<svg viewBox="0 0 900 980" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif">
+  <rect x="0" y="0" width="900" height="980" fill="#ffffff"/>
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="32" text-anchor="middle" font-size="19" font-weight="700" fill="#111111">Figure 2 - ESP32 Hub Boot and Provisioning Flow (Section 5.1)</text>
+  <text x="450" y="52" text-anchor="middle" font-size="11.5" fill="#666666">Reconstructed from serial-log analysis of factory-state firmware (esp-idf 3.2-dirty)</text>
+
+  <!-- Start -->
+  <rect x="350" y="76" width="200" height="40" rx="8" fill="#e9eef5" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="450" y="101" text-anchor="middle" font-size="13" fill="#1b3a57">Hub powers on</text>
+  <line x1="450" y1="116" x2="450" y2="146" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+
+  <!-- decision -->
+  <polygon points="450,146 560,196 450,246 340,196" fill="#fff6e3" stroke="#9a6a1f" stroke-width="1.5"/>
+  <text x="450" y="192" text-anchor="middle" font-size="11.5" fill="#6b4a14">Ethernet link-up +</text>
+  <text x="450" y="206" text-anchor="middle" font-size="11.5" fill="#6b4a14">DHCP succeed?</text>
+
+  <!-- yes path: straight down -->
+  <line x1="450" y1="246" x2="450" y2="300" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+  <text x="468" y="275" font-size="11.5" fill="#1e5e22" font-weight="600">yes</text>
+
+  <!-- no path: to right column AP flow -->
+  <line x1="560" y1="196" x2="700" y2="196" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+  <text x="625" y="186" text-anchor="middle" font-size="11.5" fill="#b23a3a" font-weight="600">no</text>
+
+  <!-- Right column: AP / WiFi onboarding -->
+  <rect x="610" y="216" width="220" height="48" rx="8" fill="#fde9e9" stroke="#b23a3a" stroke-width="1.3"/>
+  <text x="720" y="236" text-anchor="middle" font-size="11.5" fill="#7a1f1f">Broadcast local WiFi AP,</text>
+  <text x="720" y="250" text-anchor="middle" font-size="11.5" fill="#7a1f1f">run local config web server</text>
+  <line x1="720" y1="264" x2="720" y2="290" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+
+  <rect x="610" y="290" width="220" height="48" rx="8" fill="#fde9e9" stroke="#b23a3a" stroke-width="1.3"/>
+  <text x="720" y="310" text-anchor="middle" font-size="11.5" fill="#7a1f1f">Wait for a client to join;</text>
+  <text x="720" y="324" text-anchor="middle" font-size="11.5" fill="#7a1f1f">receive WiFi credentials</text>
+  <line x1="720" y1="338" x2="720" y2="364" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+
+  <rect x="610" y="364" width="220" height="40" rx="8" fill="#fde9e9" stroke="#b23a3a" stroke-width="1.3"/>
+  <text x="720" y="389" text-anchor="middle" font-size="11.5" fill="#7a1f1f">Attempt to join network</text>
+  <line x1="720" y1="404" x2="720" y2="434" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+
+  <polygon points="720,434 800,470 720,506 640,470" fill="#fff6e3" stroke="#9a6a1f" stroke-width="1.5"/>
+  <text x="720" y="474" text-anchor="middle" font-size="11.5" fill="#6b4a14">Join succeeded?</text>
+
+  <!-- loop back on failure -->
+  <path d="M 640,470 L 600,470 L 600,240 L 608,240" fill="none" stroke="#b23a3a" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#a1)"/>
+  <text x="560" y="355" text-anchor="middle" font-size="10.5" fill="#b23a3a" transform="rotate(-90 560,355)">no - retry AP broadcast</text>
+
+  <!-- success merges down into trunk -->
+  <path d="M 720,506 L 720,560 L 450,560" fill="none" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+  <text x="700" y="548" text-anchor="middle" font-size="11.5" fill="#1e5e22" font-weight="600">yes</text>
+
+  <!-- Trunk: merge point -->
+  <rect x="320" y="300" width="260" height="56" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="450" y="322" text-anchor="middle" font-size="12" fill="#1e5e22">Fetch hub configuration from</text>
+  <text x="450" y="338" text-anchor="middle" font-size="12" fill="#1e5e22">api.yolink.com</text>
+  <text x="450" y="352" text-anchor="middle" font-size="10" fill="#1e5e22">(no credential beyond hub UUID/serial)</text>
+
+  <!-- this is where right-column success also lands; draw a connecting elbow down to 560 then back up visually is awkward, instead continue trunk from y=356 down, and separately note the right path rejoins below -->
+  <line x1="450" y1="356" x2="450" y2="586" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+
+  <!-- actually bring the AP-success elbow to meet trunk a bit lower to avoid overlap -->
+  <rect x="320" y="586" width="260" height="56" rx="8" fill="#e9eef5" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="450" y="608" text-anchor="middle" font-size="12" fill="#1b3a57">Register with cloud MQTT broker</text>
+  <text x="450" y="624" text-anchor="middle" font-size="10.5" fill="#1b3a57">using gwConfig / gwConfigMD5 (Section 5.2)</text>
+
+  <line x1="450" y1="642" x2="450" y2="672" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+
+  <rect x="320" y="672" width="260" height="48" rx="8" fill="#e9eef5" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="450" y="700" text-anchor="middle" font-size="12" fill="#1b3a57">Listen for LoRa radio traffic</text>
+
+  <line x1="450" y1="720" x2="450" y2="750" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+
+  <rect x="290" y="750" width="320" height="64" rx="8" fill="#fde9e9" stroke="#b23a3a" stroke-width="1.5"/>
+  <text x="450" y="774" text-anchor="middle" font-size="12" fill="#7a1f1f">Relay every received LoRa message over</text>
+  <text x="450" y="790" text-anchor="middle" font-size="12" fill="#7a1f1f">MQTT, regardless of the sender's account</text>
+  <text x="450" y="806" text-anchor="middle" font-size="10" fill="#7a1f1f">(Section 5.3 / 9.2 - empirically confirmed)</text>
+
+  <!-- self loop back to listen -->
+  <path d="M 610,782 C 690,782 690,696 580,696" fill="none" stroke="#333" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#a1)"/>
+  <text x="665" y="740" text-anchor="middle" font-size="10" fill="#555555">repeat per message</text>
+
+  <line x1="450" y1="814" x2="450" y2="846" stroke="#333" stroke-width="2" marker-end="url(#a1)"/>
+  <rect x="300" y="846" width="300" height="44" rx="8" fill="#f2f2f2" stroke="#777777" stroke-width="1.3"/>
+  <text x="450" y="872" text-anchor="middle" font-size="11.5" fill="#444444">Cloud ACK selectively relayed back</text>
+</svg>

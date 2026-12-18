@@ -1,0 +1,113 @@
+<svg viewBox="0 0 1040 620" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif">
+  <rect x="0" y="0" width="1040" height="620" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+    <marker id="arrowDash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a8a8a"/>
+    </marker>
+  </defs>
+
+  <text x="520" y="34" text-anchor="middle" font-size="19" font-weight="700" fill="#111111">YoLink Platform Architecture (Three-Tier Model)</text>
+
+  <!-- Column 1: End devices -->
+  <rect x="30" y="80" width="230" height="300" rx="10" fill="#eef3f8" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="145" y="108" text-anchor="middle" font-size="15" font-weight="700" fill="#1b3a57">LoRa End Devices</text>
+  <text x="145" y="128" text-anchor="middle" font-size="11" fill="#1b3a57">battery-powered, STM32L0-based</text>
+
+  <g font-size="12" fill="#1b3a57">
+    <rect x="48" y="144" width="194" height="26" rx="5" fill="#ffffff" stroke="#2f5d8a"/>
+    <text x="145" y="161" text-anchor="middle">Door / reed sensors (YL09)</text>
+    <rect x="48" y="176" width="194" height="26" rx="5" fill="#ffffff" stroke="#2f5d8a"/>
+    <text x="145" y="193" text-anchor="middle">PIR motion sensors (YL09)</text>
+    <rect x="48" y="208" width="194" height="26" rx="5" fill="#ffffff" stroke="#2f5d8a"/>
+    <text x="145" y="225" text-anchor="middle">Temp/humidity (discrete MCU)</text>
+    <rect x="48" y="240" width="194" height="26" rx="5" fill="#ffffff" stroke="#2f5d8a"/>
+    <text x="145" y="257" text-anchor="middle">Locks, outlets, sirens, etc.</text>
+    <rect x="48" y="272" width="194" height="26" rx="5" fill="#ffffff" stroke="#2f5d8a"/>
+    <text x="145" y="289" text-anchor="middle">IR blaster (InfraredRemoter)</text>
+  </g>
+  <text x="145" y="320" text-anchor="middle" font-size="10.5" fill="#44617d">Catalog recovered from the</text>
+  <text x="145" y="334" text-anchor="middle" font-size="10.5" fill="#44617d">hub codec (Section 8); only the</text>
+  <text x="145" y="348" text-anchor="middle" font-size="10.5" fill="#44617d">door/motion/TH families were</text>
+  <text x="145" y="362" text-anchor="middle" font-size="10.5" fill="#44617d">independently firmware-analyzed.</text>
+
+  <!-- Arrow 1 -->
+  <line x1="262" y1="230" x2="335" y2="230" stroke="#333333" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="296" y="210" text-anchor="middle" font-size="11" fill="#333333">LoRa</text>
+  <text x="296" y="257" text-anchor="middle" font-size="9.5" fill="#555555">(app-layer protocol,</text>
+  <text x="296" y="268" text-anchor="middle" font-size="9.5" fill="#555555">Section 8)</text>
+
+  <!-- Column 2: Hub -->
+  <rect x="340" y="60" width="330" height="500" rx="10" fill="#fbf3e7" stroke="#9a6a1f" stroke-width="1.5"/>
+  <text x="505" y="86" text-anchor="middle" font-size="15" font-weight="700" fill="#6b4a14">Hub</text>
+
+  <!-- ESP32 variant -->
+  <rect x="358" y="104" width="294" height="140" rx="8" fill="#ffffff" stroke="#9a6a1f"/>
+  <text x="505" y="124" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6b4a14">ESP32 generation (P1603 / P1604)</text>
+  <rect x="374" y="138" width="262" height="40" rx="6" fill="#fef6e8" stroke="#c99a46"/>
+  <text x="505" y="162" text-anchor="middle" font-size="12" fill="#333333">LoRa → MQTT relay (Section 5)</text>
+  <text x="505" y="196" text-anchor="middle" font-size="10.5" fill="#6b4a14">Forwards every received LoRa</text>
+  <text x="505" y="210" text-anchor="middle" font-size="10.5" fill="#6b4a14">message over MQTT regardless of</text>
+  <text x="505" y="224" text-anchor="middle" font-size="10.5" fill="#6b4a14">the sensor's account (confirmed, §9)</text>
+
+  <!-- P1606 variant -->
+  <rect x="358" y="262" width="294" height="280" rx="8" fill="#ffffff" stroke="#9a6a1f"/>
+  <text x="505" y="284" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6b4a14">Rockchip generation (P1606, Linux)</text>
+
+  <rect x="374" y="300" width="262" height="36" rx="6" fill="#fef6e8" stroke="#c99a46"/>
+  <text x="505" y="322" text-anchor="middle" font-size="11.5" fill="#333333">Embedded ChirpStack (LoRaWAN NS)</text>
+
+  <rect x="374" y="344" width="262" height="36" rx="6" fill="#fef6e8" stroke="#c99a46"/>
+  <text x="505" y="366" text-anchor="middle" font-size="11.5" fill="#333333">Local MQTT broker (aedes, :18080)</text>
+
+  <rect x="374" y="388" width="262" height="36" rx="6" fill="#fde9e9" stroke="#b23a3a"/>
+  <text x="505" y="410" text-anchor="middle" font-size="11.5" fill="#7a1f1f">Routing logic (Section 6.3 / Fig. 3)</text>
+
+  <text x="505" y="444" text-anchor="middle" font-size="10.5" fill="#6b4a14">Locally-addressed uplinks (and</text>
+  <text x="505" y="458" text-anchor="middle" font-size="10.5" fill="#6b4a14">bridged legacy-hub traffic) are</text>
+  <text x="505" y="472" text-anchor="middle" font-size="10.5" fill="#6b4a14">handled without reaching the cloud</text>
+
+  <rect x="374" y="486" width="262" height="40" rx="6" fill="#fde9e9" stroke="#b23a3a"/>
+  <text x="505" y="505" text-anchor="middle" font-size="11" fill="#7a1f1f">Local HTTP API + diagnostics</text>
+  <text x="505" y="519" text-anchor="middle" font-size="10" fill="#7a1f1f">(hostname-allowlist only, Section 10)</text>
+
+  <!-- Arrow ESP32 -> cloud -->
+  <line x1="652" y1="174" x2="720" y2="174" stroke="#333333" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- Arrow P1606 -> cloud -->
+  <line x1="652" y1="410" x2="720" y2="410" stroke="#333333" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="686" y="162" text-anchor="middle" font-size="11" fill="#333333">MQTT</text>
+  <text x="686" y="398" text-anchor="middle" font-size="11" fill="#333333">MQTT</text>
+
+  <!-- dashed local-only loop for P1606 -->
+  <path d="M 636 318 C 700 318 700 318 700 410" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrowDash)"/>
+  <text x="730" y="300" font-size="9.5" fill="#777777">local path (no cloud</text>
+  <text x="730" y="312" font-size="9.5" fill="#777777">round-trip) - Section 11.1</text>
+
+  <!-- Column 3: Cloud -->
+  <rect x="730" y="80" width="280" height="440" rx="10" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="870" y="108" text-anchor="middle" font-size="15" font-weight="700" fill="#1e5e22">Cloud Backend</text>
+  <text x="870" y="128" text-anchor="middle" font-size="11" fill="#1e5e22">api.yolink.com / us.yosmart.com</text>
+
+  <rect x="748" y="146" width="244" height="40" rx="6" fill="#ffffff" stroke="#2e7d32"/>
+  <text x="870" y="170" text-anchor="middle" font-size="12" fill="#333333">Unauthenticated config fetch</text>
+
+  <rect x="748" y="196" width="244" height="40" rx="6" fill="#ffffff" stroke="#2e7d32"/>
+  <text x="870" y="220" text-anchor="middle" font-size="12" fill="#333333">Cloud MQTT broker (gwConfig)</text>
+
+  <rect x="748" y="246" width="244" height="40" rx="6" fill="#ffffff" stroke="#2e7d32"/>
+  <text x="870" y="270" text-anchor="middle" font-size="12" fill="#333333">Device registration / hwid signing</text>
+
+  <rect x="748" y="296" width="244" height="40" rx="6" fill="#ffffff" stroke="#2e7d32"/>
+  <text x="870" y="320" text-anchor="middle" font-size="12" fill="#333333">Published Open API</text>
+
+  <rect x="748" y="346" width="244" height="40" rx="6" fill="#ffffff" stroke="#2e7d32"/>
+  <text x="870" y="370" text-anchor="middle" font-size="12" fill="#333333">Mobile application backend</text>
+
+  <text x="870" y="410" text-anchor="middle" font-size="10.5" fill="#1e5e22">A hub not registered to a given</text>
+  <text x="870" y="424" text-anchor="middle" font-size="10.5" fill="#1e5e22">sensor's account can still relay</text>
+  <text x="870" y="438" text-anchor="middle" font-size="10.5" fill="#1e5e22">that sensor's traffic here (Section 9)</text>
+
+  <text x="520" y="600" text-anchor="middle" font-size="10.5" fill="#777777">Figure 1 - system architecture. Hub internals differ by hardware generation; see Figure 2 (ESP32 boot flow) and Figure 3 (P1606 routing logic).</text>
+</svg>
